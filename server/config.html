@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mac Remote — Shortcuts</title>
+<style>
+  :root {
+    --bg: #0b0b0d;
+    --card: #17171a;
+    --card-2: #1f1f24;
+    --input: #222226;
+    --text: #ffffff;
+    --muted: #aaaaaa;
+    --dim: #666666;
+    --line: #2a2a2e;
+    --accent: #007aff;
+    --accent-2: #8ab4ff;
+    --green: #34c759;
+    --red: #ff3b30;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 14px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px 20px 120px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
+  h1 { font-size: 22px; font-weight: 700; margin: 0; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; padding: 8px 14px; }
+  .btn { background: var(--accent); color: white; font-weight: 600; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn-ghost { background: transparent; color: var(--accent-2); padding: 6px 10px; font-weight: 600; }
+  .btn-ghost:hover { background: var(--card-2); }
+  .btn-danger { background: transparent; color: var(--red); padding: 6px 10px; }
+  .btn-danger:hover { background: rgba(255,59,48,0.12); }
+  .toolbar { display: flex; gap: 8px; align-items: center; }
+  .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; border: 1px solid var(--line); }
+  .row { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+  .row label { color: var(--muted); font-size: 12px; min-width: 70px; }
+  .grow { flex: 1; }
+  input[type=text], textarea, select {
+    background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 10px; font: inherit; width: 100%;
+  }
+  input[type=text]:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 60px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .card-head .move { display: flex; gap: 4px; }
+  .move button { background: var(--card-2); color: var(--muted); width: 28px; padding: 4px 0; }
+  .move button:hover { color: var(--text); }
+  .mods { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mods label { display: inline-flex; align-items: center; gap: 6px; background: var(--input); padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .mods input { accent-color: var(--accent); }
+  .add-row { text-align: center; padding: 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); cursor: pointer; }
+  .add-row:hover { color: var(--accent-2); border-color: var(--accent-2); }
+  .bar { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(11,11,13,0.92); backdrop-filter: blur(10px); border-top: 1px solid var(--line); padding: 14px 20px; }
+  .bar-inner { max-width: 760px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .toast { color: var(--muted); font-size: 13px; }
+  .toast.ok { color: var(--green); }
+  .toast.err { color: var(--red); }
+  .empty { color: var(--muted); text-align: center; padding: 40px 20px; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--card-2); color: var(--muted); }
+  .icon-block { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .icon-preview { width: 48px; height: 48px; border-radius: 10px; background: var(--input); display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 26px; }
+  .icon-preview img { width: 100%; height: 100%; object-fit: contain; }
+  .icon-empty { color: var(--accent-2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Mac Remote — Shortcuts</h1>
+    <div class="toolbar">
+      <button class="btn-ghost" id="reload">Reload</button>
+    </div>
+  </header>
+  <p class="sub">Configure the grid of buttons shown in the phone app. Changes save to <code>server/shortcuts.json</code>.</p>
+  <div id="list"></div>
+  <div class="add-row" id="add">+ Add shortcut</div>
+</div>
+<div class="bar">
+  <div class="bar-inner">
+    <div class="toast" id="toast">&nbsp;</div>
+    <button class="btn" id="save">Save</button>
+  </div>
+</div>
+<script>
+const TYPES = ['applescript', 'shell', 'key', 'open'];
+const MODIFIERS = ['command', 'control', 'option', 'shift'];
+let items = [];
+
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value') e.value = v ?? '';
+    else if (k === 'checked') e.checked = !!v;
+    else if (k === 'selected') e.selected = !!v;
+    else if (k === 'disabled') e.disabled = !!v;
+    else if (v != null && v !== false) e.setAttribute(k, v);
+  }
+  for (const c of children.flat()) {
+    if (c == null) continue;
+    e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  }
+  return e;
+}
+
+function slugify(s) {
+  return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+const ICON_SIZE = 96;
+function resizeImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('decode failed'));
+      img.onload = () => {
+        const scale = Math.min(ICON_SIZE / img.width, ICON_SIZE / img.height, 1);
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function newShortcut() {
+  return { id: '', label: '', type: 'applescript', command: '' };
+}
+
+function move(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= items.length) return;
+  [items[i], items[j]] = [items[j], items[i]];
+  render();
+}
+
+function render() {
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  if (items.length === 0) {
+    list.appendChild(el('div', { class: 'empty' }, 'No shortcuts yet. Click "+ Add shortcut" below.'));
+    return;
+  }
+  items.forEach((s, i) => list.appendChild(renderCard(s, i)));
+}
+
+function renderCard(s, i) {
+  const card = el('div', { class: 'card' });
+
+  const head = el('div', { class: 'card-head' },
+    el('span', { class: 'pill' }, `#${i + 1}`),
+    el('div', { class: 'move' },
+      el('button', { onclick: () => move(i, -1), title: 'Move up' }, '↑'),
+      el('button', { onclick: () => move(i, +1), title: 'Move down' }, '↓'),
+      el('button', { class: 'btn-danger', onclick: () => { items.splice(i, 1); render(); } }, 'Delete'),
+    ),
+  );
+  card.appendChild(head);
+
+  let idEdited = !!s.id;
+  const labelInput = el('input', { type: 'text', value: s.label, placeholder: 'Play / Pause',
+    oninput: e => {
+      s.label = e.target.value;
+      if (!idEdited) {
+        s.id = slugify(s.label);
+        idInput.value = s.id;
+      }
+    },
+  });
+  const idInput = el('input', { type: 'text', value: s.id, placeholder: 'auto-generated',
+    oninput: e => { s.id = e.target.value; idEdited = true; },
+  });
+  const iconPreview = el('div', { class: 'icon-preview' });
+  const renderIconPreview = () => {
+    iconPreview.innerHTML = '';
+    const v = s.icon;
+    if (v && v.startsWith('data:image/')) {
+      iconPreview.appendChild(el('img', { src: v, alt: 'icon' }));
+    } else if (v) {
+      iconPreview.appendChild(document.createTextNode(v));
+    } else {
+      iconPreview.appendChild(el('span', { class: 'icon-empty' }, '⚡'));
+    }
+  };
+  renderIconPreview();
+  const emojiInput = el('input', { type: 'text',
+    value: (s.icon && !s.icon.startsWith('data:image/')) ? s.icon : '',
+    placeholder: 'emoji', maxlength: 8,
+    style: 'max-width: 100px; text-align: center; font-size: 18px',
+    oninput: e => {
+      s.icon = e.target.value || undefined;
+      renderIconPreview();
+    },
+  });
+  const fileInput = el('input', { type: 'file', accept: 'image/*',
+    style: 'display: none',
+    onchange: async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const dataUrl = await resizeImageFile(f);
+        s.icon = dataUrl;
+        emojiInput.value = '';
+        renderIconPreview();
+      } catch (err) {
+        setToast('Image error: ' + err.message, 'err', 3000);
+      } finally {
+        e.target.value = '';
+      }
+    },
+  });
+  const uploadBtn = el('button', { class: 'btn-ghost', type: 'button',
+    onclick: () => fileInput.click() }, 'Upload…');
+  const clearBtn = el('button', { class: 'btn-ghost', type: 'button',
+    onclick: () => { s.icon = undefined; emojiInput.value = ''; renderIconPreview(); } }, 'Clear');
+  const iconBlock = el('div', { class: 'icon-block' },
+    iconPreview, emojiInput, uploadBtn, clearBtn, fileInput,
+  );
+  const typeSel = el('select', {
+    onchange: e => {
+      s.type = e.target.value;
+      if (s.type === 'key') {
+        if (s.key == null) s.key = '';
+        if (!Array.isArray(s.modifiers)) s.modifiers = [];
+        delete s.command;
+        delete s.target;
+      } else if (s.type === 'open') {
+        if (s.target == null) s.target = '';
+        delete s.command;
+        delete s.key;
+        delete s.modifiers;
+      } else {
+        if (s.command == null) s.command = '';
+        delete s.key;
+        delete s.modifiers;
+        delete s.target;
+      }
+      render();
+    },
+  });
+  for (const t of TYPES) typeSel.appendChild(el('option', { value: t, selected: t === s.type }, t));
+
+  card.appendChild(el('div', { class: 'row' }, el('label', {}, 'Icon'), iconBlock));
+  card.appendChild(el('div', { class: 'row' }, el('label', {}, 'Label'), el('div', { class: 'grow' }, labelInput)));
+  card.appendChild(el('div', { class: 'row' }, el('label', {}, 'ID'), el('div', { class: 'grow' }, idInput)));
+  card.appendChild(el('div', { class: 'row' }, el('label', {}, 'Type'), el('div', { class: 'grow' }, typeSel)));
+
+  if (s.type === 'applescript' || s.type === 'shell') {
+    const ta = el('textarea', {
+      placeholder: s.type === 'shell'
+        ? 'screencapture -i ~/Desktop/shot.png'
+        : 'tell application "Music" to playpause',
+      oninput: e => { s.command = e.target.value; },
+    });
+    ta.value = s.command ?? '';
+    card.appendChild(el('div', { class: 'row', style: 'align-items: flex-start' },
+      el('label', { style: 'padding-top: 8px' }, s.type === 'shell' ? 'Shell' : 'Script'),
+      el('div', { class: 'grow' }, ta)));
+  } else if (s.type === 'open') {
+    const targetInput = el('input', { type: 'text', value: s.target ?? '',
+      placeholder: 'Safari   /   https://example.com   /   ~/Downloads',
+      oninput: e => { s.target = e.target.value; },
+    });
+    card.appendChild(el('div', { class: 'row' }, el('label', {}, 'Target'), el('div', { class: 'grow' }, targetInput)));
+    card.appendChild(el('div', { class: 'row' },
+      el('label', {}, ''),
+      el('div', { class: 'grow', style: 'color: var(--dim); font-size: 12px' },
+        'App name (e.g. Safari), URL, or path. Uses macOS `open` under the hood.')));
+  } else {
+    const keyInput = el('input', { type: 'text', value: s.key ?? '', placeholder: 'q',
+      maxlength: 8, oninput: e => { s.key = e.target.value; } });
+    card.appendChild(el('div', { class: 'row' }, el('label', {}, 'Key'), el('div', { class: 'grow' }, keyInput)));
+
+    const mods = new Set(s.modifiers ?? []);
+    const modBox = el('div', { class: 'mods' });
+    for (const m of MODIFIERS) {
+      modBox.appendChild(el('label', {},
+        el('input', { type: 'checkbox', checked: mods.has(m),
+          onchange: e => {
+            if (e.target.checked) mods.add(m); else mods.delete(m);
+            s.modifiers = [...mods];
+          },
+        }),
+        m,
+      ));
+    }
+    card.appendChild(el('div', { class: 'row', style: 'align-items: flex-start' },
+      el('label', { style: 'padding-top: 8px' }, 'Modifiers'),
+      el('div', { class: 'grow' }, modBox)));
+  }
+
+  return card;
+}
+
+async function load() {
+  setToast('Loading…');
+  const r = await fetch('/api/shortcuts');
+  items = await r.json();
+  render();
+  setToast('Loaded ' + items.length + ' shortcut' + (items.length === 1 ? '' : 's'), 'ok', 1500);
+}
+
+async function save() {
+  const btn = document.getElementById('save');
+  btn.disabled = true;
+  setToast('Saving…');
+  try {
+    const r = await fetch('/api/shortcuts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(items),
+    });
+    const data = await r.json();
+    if (data.ok) {
+      items = data.items;
+      render();
+      setToast('Saved', 'ok', 1500);
+    } else {
+      setToast('Save failed: ' + data.error, 'err');
+    }
+  } catch (e) {
+    setToast('Network error: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+let toastTimer = null;
+function setToast(text, cls = '', clearAfter = 0) {
+  const t = document.getElementById('toast');
+  t.className = 'toast' + (cls ? ' ' + cls : '');
+  t.textContent = text;
+  if (toastTimer) clearTimeout(toastTimer);
+  if (clearAfter > 0) toastTimer = setTimeout(() => { t.textContent = ' '; t.className = 'toast'; }, clearAfter);
+}
+
+document.getElementById('save').addEventListener('click', save);
+document.getElementById('reload').addEventListener('click', load);
+document.getElementById('add').addEventListener('click', () => {
+  items.push(newShortcut());
+  render();
+  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+});
+
+load();
+</script>
+</body>
+</html>

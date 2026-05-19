@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Logs
+*.log
+
+# Editor / IDE
+.claude/
+.idea/
+*.iml
+.vscode/
+
+# Server local state
+server/.pin
+server/shortcuts.json.tmp
